@@ -1,0 +1,85 @@
+from flask import Flask, render_template, request, redirect, url_for, flash, session
+import sqlite3
+import os
+
+app = Flask(__name__)
+app.secret_key = 'your_secret_key_here'
+
+# 初始化資料庫
+def init_db():
+    conn = sqlite3.connect('user.db')
+    cursor = conn.cursor()
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS User (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            phone TEXT NOT NULL,
+            address TEXT NOT NULL,
+            username TEXT UNIQUE NOT NULL,
+            password TEXT NOT NULL
+        )
+    ''')
+    conn.commit()
+    conn.close()
+
+@app.route('/')
+def index():
+    return redirect(url_for('login'))
+
+@app.route('/register', methods=['GET', 'POST'])
+def register():
+    if request.method == 'POST':
+        name = request.form['name']
+        phone = request.form['phone']
+        address = request.form['address']
+        username = request.form['username']
+        password = request.form['password']
+
+        try:
+            conn = sqlite3.connect('user.db')
+            cursor = conn.cursor()
+            cursor.execute('''
+                INSERT INTO User (name, phone, address, username, password)
+                VALUES (?, ?, ?, ?, ?)
+            ''', (name, phone, address, username, password))
+            conn.commit()
+            conn.close()
+            
+            flash('註冊成功！請登入。', 'success')
+            return redirect(url_for('login'))
+        except sqlite3.IntegrityError:
+            flash('此帳號已被註冊，請更換一個帳號。', 'danger')
+            return redirect(url_for('register'))
+
+    return render_template('register.html')
+
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    if request.method == 'POST':
+        username = request.form['username']
+        password = request.form['password']
+
+        conn = sqlite3.connect('user.db')
+        cursor = conn.cursor()
+        cursor.execute('SELECT * FROM User WHERE username = ? AND password = ?', (username, password))
+        user = cursor.fetchone()
+        conn.close()
+
+        if user:
+            session['username'] = user[4]
+            # 登入成功後，暫時導向 base.html 並顯示歡迎訊息
+            return render_template('base.html', message=f"歡迎登入，{user[1]}！") 
+        else:
+            flash('帳號或密碼錯誤！', 'danger')
+
+    return render_template('login.html')
+
+@app.route('/logout')
+def logout():
+    session.pop('username', None)
+    return redirect(url_for('login'))
+
+if __name__ == '__main__':
+    if not os.path.exists('user.db'):
+        init_db()
+    app.run(debug=True)
